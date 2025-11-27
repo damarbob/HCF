@@ -15,6 +15,11 @@ export interface PaginatedResponse<T> {
 }
 
 export interface IPostRepository {
-  getPosts(page: number, limit: number): Promise<PaginatedResponse<Post>>;
+  getPosts(
+    page: number,
+    limit: number,
+    filters?: Record<string, any>
+  ): Promise<PaginatedResponse<Post>>;
   deletePost(id: number): Promise<void>;
+  deletePosts(ids: number[]): Promise<void>;
 }

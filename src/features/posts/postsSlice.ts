@@ -23,9 +23,9 @@ const initialState: PostsState = {
 
 export const fetchPosts = createAsyncThunk<
   PaginatedResponse<Post>,
-  { page: number; limit: number }
->("posts/fetchPosts", async ({ page, limit }) => {
-  const response = await postRepository.getPosts(page, limit);
+  { page: number; limit: number; [key: string]: any }
+>("posts/fetchPosts", async ({ page, limit, ...filters }) => {
+  const response = await postRepository.getPosts(page, limit, filters);
   return response;
 });
 
@@ -34,6 +34,14 @@ export const deletePost = createAsyncThunk<number, number>(
   async (id) => {
     await postRepository.deletePost(id);
     return id;
+  }
+);
+
+export const deletePosts = createAsyncThunk<number[], number[]>(
+  "posts/deletePosts",
+  async (ids) => {
+    await postRepository.deletePosts(ids);
+    return ids;
   }
 );
 
@@ -71,6 +79,12 @@ const postsSlice = createSlice({
         // For simplicity, we filter it out and decrement total.
         state.data = state.data.filter((post) => post.id !== action.payload);
         state.total -= 1;
+      })
+      .addCase(deletePosts.fulfilled, (state, action) => {
+        state.data = state.data.filter(
+          (post) => !action.payload.includes(post.id)
+        );
+        state.total -= action.payload.length;
       });
   },
 });
