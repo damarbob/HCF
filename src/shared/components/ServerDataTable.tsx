@@ -1,5 +1,5 @@
 // src/shared/components/ServerDataTable.tsx
-import React from "react";
+import React, { useState } from "react";
 import {
   useReactTable,
   getCoreRowModel,
@@ -8,8 +8,15 @@ import {
   PaginationState,
   Updater,
 } from "@tanstack/react-table";
-import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, ChevronsUpDown, ArrowUp, ArrowDown } from "lucide-react";
 import clsx from "clsx";
+import {
+  ColumnFiltersState,
+  SortingState,
+  RowSelectionState,
+} from "@tanstack/react-table";
+import { Filter } from "./Filter";
+import { ContextMenu } from "./ContextMenu";
 
 interface ServerDataTableProps<T> {
   data: T[];
@@ -17,6 +24,13 @@ interface ServerDataTableProps<T> {
   rowCount: number;
   pagination: PaginationState;
   onPaginationChange: (updater: Updater<PaginationState>) => void;
+  columnFilters: ColumnFiltersState;
+  onColumnFiltersChange: (updater: Updater<ColumnFiltersState>) => void;
+  sorting: SortingState;
+  onSortingChange: (updater: Updater<SortingState>) => void;
+  rowSelection: RowSelectionState;
+  onRowSelectionChange: (updater: Updater<RowSelectionState>) => void;
+  getContextMenuItems: (row: T) => { label: string; onClick: () => void }[];
   loading?: boolean;
 }
 
@@ -26,6 +40,13 @@ export function ServerDataTable<T>({
   rowCount,
   pagination,
   onPaginationChange,
+  columnFilters,
+  onColumnFiltersChange,
+  sorting,
+  onSortingChange,
+  rowSelection,
+  onRowSelectionChange,
+  getContextMenuItems,
   loading = false,
 }: ServerDataTableProps<T>) {
   const table = useReactTable({
@@ -33,28 +54,82 @@ export function ServerDataTable<T>({
     columns,
     state: {
       pagination,
+      columnFilters,
+      sorting,
+      rowSelection,
     },
     pageCount: Math.ceil(rowCount / pagination.pageSize),
     onPaginationChange,
+    onColumnFiltersChange,
+    onSortingChange,
+    onRowSelectionChange,
     manualPagination: true,
+    manualFiltering: true,
+    manualSorting: true,
     getCoreRowModel: getCoreRowModel(),
+    enableRowSelection: true,
   });
+
+  const [contextMenu, setContextMenu] = useState<{
+    visible: boolean;
+    position: { x: number; y: number };
+    items: { label: string; onClick: () => void }[];
+  }>({
+    visible: false,
+    position: { x: 0, y: 0 },
+    items: [],
+  });
+
+  const handleContextMenu = (
+    event: React.MouseEvent<HTMLTableRowElement>,
+    row: T
+  ) => {
+    event.preventDefault();
+    setContextMenu({
+      visible: true,
+      position: { x: event.clientX, y: event.clientY },
+      items: getContextMenuItems(row),
+    });
+  };
 
   return (
     <div className="bg-white rounded-lg shadow border border-gray-200 overflow-hidden flex flex-col h-full">
+      <ContextMenu
+        visible={contextMenu.visible}
+        position={contextMenu.position}
+        items={contextMenu.items}
+        onClose={() => setContextMenu({ ...contextMenu, visible: false })}
+      />
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm text-gray-600">
           <thead className="bg-gray-50 text-gray-700 uppercase font-semibold border-b border-gray-200">
             {table.getHeaderGroups().map((headerGroup) => (
               <tr key={headerGroup.id}>
                 {headerGroup.headers.map((header) => (
-                  <th key={header.id} className="px-6 py-3 whitespace-nowrap">
-                    {header.isPlaceholder
-                      ? null
-                      : flexRender(
+                  <th
+                    key={header.id}
+                    className="px-6 py-3 whitespace-nowrap"
+                    onClick={header.column.getToggleSortingHandler()}
+                  >
+                    {header.isPlaceholder ? null : (
+                      <div className="flex items-center gap-2 cursor-pointer select-none">
+                        {flexRender(
                           header.column.columnDef.header,
                           header.getContext()
                         )}
+                        {{
+                          asc: <ArrowUp size={16} />,
+                          desc: <ArrowDown size={16} />,
+                        }[header.column.getIsSorted() as string] ?? (
+                          <ChevronsUpDown size={16} />
+                        )}
+                      </div>
+                    )}
+                    {header.column.getCanFilter() ? (
+                      <div className="mt-2">
+                        <Filter column={header.column} />
+                      </div>
+                    ) : null}
                   </th>
                 ))}
               </tr>
@@ -75,6 +150,7 @@ export function ServerDataTable<T>({
               table.getRowModel().rows.map((row) => (
                 <tr
                   key={row.id}
+                  onContextMenu={(e) => handleContextMenu(e, row.original)}
                   className="hover:bg-gray-50 transition-colors"
                 >
                   {row.getVisibleCells().map((cell) => (
